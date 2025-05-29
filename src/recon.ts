@@ -1,55 +1,53 @@
-import { GestureRecognizer, FilesetResolver, DrawingUtils } from "@mediapipe/tasks-vision"
+import { GestureRecognizer, FilesetResolver, DrawingUtils, type GestureRecognizerResult } from "@mediapipe/tasks-vision"
+import { html, LitElement } from "lit"
+import { customElement, query } from "lit/decorators.js"
 
-export class Rocon {
-  flip: HTMLButtonElement
-  video: HTMLVideoElement
-  canvas: HTMLCanvasElement
-  ctx: CanvasRenderingContext2D
-  drawing: DrawingUtils
+@customElement('rps-recon')
+export class Recon extends LitElement {
+  @query('#video') video!: HTMLVideoElement
+  @query('#canvas') canvas!: HTMLCanvasElement
+  ctx!: CanvasRenderingContext2D
+  drawing!: DrawingUtils
 
-  running: boolean
-  facingMode: 'user' | 'environment'
+  running = false
+  facingMode: 'user' | 'environment' = 'user'
   private gestureRecognizer!: GestureRecognizer
-  onResult?: (gesture: string) => void
   lastResult?: string
 
-  constructor(app: Element) {
-    this.flip = app.querySelector('#flip')!
-    this.video = app.querySelector('#video')!
-    this.canvas = app.querySelector('#canvas')!
-    this.ctx = this.canvas.getContext('2d')!
-    this.drawing = new DrawingUtils(this.ctx)
-    this.running = false
-    this.facingMode = 'user'
+  protected render() {
+    return html`
+       <div id="media">
+         <button id="flip" @click=${this.flipCamera}>Flip Camera</button>
+         <video id="video" autoplay @loadeddata=${this.start}></video>
+         <canvas id="canvas"></canvas>
+       </div>
+    `
   }
 
-  clearCanvas() {
-    this.ctx.save()
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    this.ctx.restore()
+  constructor() {
+    super()
+    this.loadModel()
+  }
+
+  firstUpdated() {
+    this.switch(this.facingMode)
+    this.ctx = this.canvas.getContext('2d')!
+    this.drawing = new DrawingUtils(this.ctx)
   }
 
   private onFrame() {
     if (!this.running) { this.clearCanvas(); return }
     const result = this.gestureRecognizer.recognizeForVideo(this.video, Date.now())
-    if (result.gestures.length > 0 &&
-      this.lastResult !== result.gestures[0][0].categoryName) {
+    if (result.gestures.length > 0 && this.lastResult !== result.gestures[0][0].categoryName) {
       this.lastResult = result.gestures[0][0].categoryName
-      if (this.onResult) this.onResult(this.lastResult)
+      this.dispatchEvent(new CustomEvent('gesture',
+        { detail: { gesture: this.lastResult } }))
     }
-    this.ctx.save()
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    if (result.landmarks)
-      for (const landmarks of result.landmarks) {
-        this.drawing.drawConnectors(landmarks,
-          GestureRecognizer.HAND_CONNECTIONS, { color: '#31748f', lineWidth: 5 })
-        this.drawing.drawLandmarks(landmarks, { color: '#eb6f92', lineWidth: 2 })
-      }
-    this.ctx.restore()
+    this.drawHands(result)
     requestAnimationFrame(() => this.onFrame())
   }
 
-  async switch(facingMode: 'user' | 'environment') {
+  private async switch(facingMode: 'user' | 'environment') {
     this.running = false
     if (this.video.srcObject)
       (this.video.srcObject as MediaStream).getTracks()
@@ -61,7 +59,7 @@ export class Rocon {
     this.running = true
   }
 
-  async start() {
+  private async loadModel() {
     const vision = await FilesetResolver.forVisionTasks(
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm")
     this.gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
@@ -70,13 +68,33 @@ export class Rocon {
         delegate: "GPU"
       }, runningMode: "VIDEO",
     })
-    this.video.onloadeddata = () => {
-      this.canvas.width = this.video.videoWidth
-      this.canvas.height = this.video.videoHeight
-      requestAnimationFrame(() => this.onFrame())
-    }
-    await this.switch(this.facingMode)
-    this.flip.onclick = () =>
-      this.switch(this.facingMode === 'user' ? 'environment' : 'user')
+  }
+
+  private start() {
+    this.canvas.width = this.video.videoWidth
+    this.canvas.height = this.video.videoHeight
+    requestAnimationFrame(() => this.onFrame())
+  }
+
+  private flipCamera() {
+    this.switch(this.facingMode === 'user' ? 'environment' : 'user')
+  }
+
+  private drawHands(result: GestureRecognizerResult) {
+    this.ctx.save()
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    if (result.landmarks)
+      for (const landmarks of result.landmarks) {
+        this.drawing.drawConnectors(landmarks,
+          GestureRecognizer.HAND_CONNECTIONS, { color: '#31748f', lineWidth: 5 })
+        this.drawing.drawLandmarks(landmarks, { color: '#eb6f92', lineWidth: 2 })
+      }
+    this.ctx.restore()
+  }
+
+  private clearCanvas() {
+    this.ctx.save()
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    this.ctx.restore()
   }
 }

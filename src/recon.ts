@@ -2,6 +2,12 @@ import { GestureRecognizer, FilesetResolver, DrawingUtils, type GestureRecognize
 import { html, LitElement } from "lit"
 import { customElement, query } from "lit/decorators.js"
 
+interface GestureDetail {
+  category: string
+}
+
+export type GestureEvent = CustomEvent<GestureDetail>
+
 @customElement('rps-recon')
 export class Recon extends LitElement {
   @query('#video') video!: HTMLVideoElement
@@ -41,7 +47,7 @@ export class Recon extends LitElement {
     if (result.gestures.length > 0 && this.lastResult !== result.gestures[0][0].categoryName) {
       this.lastResult = result.gestures[0][0].categoryName
       this.dispatchEvent(new CustomEvent('gesture',
-        { detail: { gesture: this.lastResult } }))
+        { detail: { category: this.lastResult } }))
     }
     this.drawHands(result)
     requestAnimationFrame(() => this.onFrame())
